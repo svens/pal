@@ -21,8 +21,8 @@ jobs:
           sudo ln -sf /usr/bin/llvm-profdata-22 /usr/bin/llvm-profdata
           sudo ln -sf /usr/bin/llvm-cov-22 /usr/bin/llvm-cov
 
-      - name: Coverage LCOV
-        run: ninja coverage-lcov
+      - name: Coverage
+        run: ninja coverage
 
       - name: Test results
         if: ${{ !cancelled() }}
@@ -34,7 +34,8 @@ jobs:
       - name: Upload to Codecov
         uses: codecov/codecov-action@v5
         with:
-          files: .build/linux-clang-coverage/coverage.lcov
+          files: .build/linux-clang-coverage/coverage/unit.lcov
+          disable_search: true
           token: ${{ secrets.CODECOV_TOKEN }}
 
       - name: Upload test results to Codecov

@@ -40,7 +40,7 @@ if(PROJECT_IS_TOP_LEVEL)
 	include(cmake/test.cmake)
 
 	add_executable(pal_test ${pal_test_sources})
-	target_link_libraries(pal_test PRIVATE cxx_test pal::pal)
+	target_link_libraries(pal_test PRIVATE cxx_test $<LINK_LIBRARY:WHOLE_ARCHIVE,pal::pal>)
 	add_test(NAME pal_test COMMAND pal_test --skip-benchmarks)
 
 	if(PAL_SAMPLES)

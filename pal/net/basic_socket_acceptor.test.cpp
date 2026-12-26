@@ -45,8 +45,9 @@ TEMPLATE_TEST_CASE("net/basic_socket_acceptor", "[!nonportable]", tcp_v4, tcp_v6
 	SECTION("bind")
 	{
 		endpoint_t endpoint = TestType::loopback_endpoint();
-		REQUIRE(bind_next_available_port(a, endpoint));
-		CHECK(a.local_endpoint().value() == endpoint);
+		REQUIRE(bind_available_port(a, endpoint));
+		CHECK(endpoint.address() == TestType::loopback_endpoint().address());
+		CHECK(endpoint.port() != pal::net::ip::port_type::unspecified);
 
 		SECTION("address in use")
 		{
@@ -70,7 +71,7 @@ TEMPLATE_TEST_CASE("net/basic_socket_acceptor", "[!nonportable]", tcp_v4, tcp_v6
 		SECTION("success")
 		{
 			endpoint_t endpoint = TestType::loopback_endpoint();
-			REQUIRE(bind_next_available_port(a, endpoint));
+			REQUIRE(bind_available_port(a, endpoint));
 			REQUIRE_NOTHROW(a.listen().value());
 		}
 
@@ -93,7 +94,7 @@ TEMPLATE_TEST_CASE("net/basic_socket_acceptor", "[!nonportable]", tcp_v4, tcp_v6
 	SECTION("accept")
 	{
 		endpoint_t endpoint = TestType::loopback_endpoint();
-		REQUIRE(bind_next_available_port(a, endpoint));
+		REQUIRE(bind_available_port(a, endpoint));
 		REQUIRE_NOTHROW(a.listen().value());
 
 		SECTION("success")
@@ -126,7 +127,7 @@ TEMPLATE_TEST_CASE("net/basic_socket_acceptor", "[!nonportable]", tcp_v4, tcp_v6
 	SECTION("accept with endpoint")
 	{
 		endpoint_t endpoint = TestType::loopback_endpoint();
-		REQUIRE(bind_next_available_port(a, endpoint));
+		REQUIRE(bind_available_port(a, endpoint));
 		REQUIRE_NOTHROW(a.listen().value());
 
 		SECTION("success")
@@ -247,17 +248,15 @@ TEMPLATE_TEST_CASE("net/basic_socket_acceptor", "[!nonportable]", tcp_v4, tcp_v6
 
 		SECTION("success")
 		{
-			// bind existing acceptor to reserve a port, then use the next one
-			REQUIRE(bind_next_available_port(a, endpoint));
-			endpoint.port(next_port(TestType::protocol_v));
-
 			auto a1 = pal::net::make_socket_acceptor(TestType::protocol_v, endpoint).value();
-			CHECK(a1.local_endpoint().value() == endpoint);
+			auto local_endpoint = a1.local_endpoint().value();
+			CHECK(local_endpoint.address() == endpoint.address());
+			CHECK(local_endpoint.port() != pal::net::ip::port_type::unspecified);
 		}
 
 		SECTION("address in use")
 		{
-			REQUIRE(bind_next_available_port(a, endpoint));
+			REQUIRE(bind_available_port(a, endpoint));
 			auto a1 = pal::net::make_socket_acceptor(TestType::protocol_v, endpoint);
 			REQUIRE_FALSE(a1);
 			CHECK(a1.error() == std::errc::address_in_use);

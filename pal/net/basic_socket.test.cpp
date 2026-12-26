@@ -45,8 +45,9 @@ TEMPLATE_TEST_CASE("net/basic_socket", "[!nonportable]", udp_v4, tcp_v4, udp_v6,
 	SECTION("bind")
 	{
 		endpoint_t endpoint = TestType::loopback_endpoint();
-		REQUIRE(bind_next_available_port(s, endpoint));
-		CHECK(s.local_endpoint().value() == endpoint);
+		REQUIRE(bind_available_port(s, endpoint));
+		CHECK(endpoint.address() == TestType::loopback_endpoint().address());
+		CHECK(endpoint.port() != pal::net::ip::port_type::unspecified);
 
 		SECTION("address in use")
 		{
@@ -72,7 +73,7 @@ TEMPLATE_TEST_CASE("net/basic_socket", "[!nonportable]", udp_v4, tcp_v4, udp_v6,
 		if constexpr (is_tcp_v<TestType>)
 		{
 			auto a = TestType::make_acceptor().value();
-			REQUIRE(bind_next_available_port(a, endpoint));
+			REQUIRE(bind_available_port(a, endpoint));
 			REQUIRE_NOTHROW(a.listen().value());
 
 			SECTION("success")
@@ -91,7 +92,8 @@ TEMPLATE_TEST_CASE("net/basic_socket", "[!nonportable]", udp_v4, tcp_v4, udp_v6,
 		}
 		else
 		{
-			endpoint.port(next_port(TestType::protocol_v));
+			auto peer = TestType::make_socket().value();
+			REQUIRE(bind_available_port(peer, endpoint));
 			REQUIRE_NOTHROW(s.connect(endpoint).value());
 			CHECK(s.remote_endpoint().value() == endpoint);
 		}
