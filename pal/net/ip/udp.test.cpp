@@ -45,7 +45,7 @@ TEMPLATE_TEST_CASE("net/ip/udp", "", udp_v4, udp_v6)
 
 	auto receiver = TestType::make_socket().value();
 	endpoint_t endpoint = TestType::loopback_endpoint();
-	REQUIRE(bind_next_available_port(receiver, endpoint));
+	REQUIRE(bind_available_port(receiver, endpoint));
 
 	auto sender = TestType::make_socket().value();
 

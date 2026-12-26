@@ -13,7 +13,6 @@
 #include <pal/net/ip/tcp.hpp>
 #include <pal/net/ip/udp.hpp>
 #include <limits>
-#include <random>
 
 namespace pal_test
 {
@@ -235,36 +234,19 @@ bool has_expected_family (const pal::net::ip::address &addr) noexcept
 }
 
 //
-// Port allocation -- random base to avoid TIME_WAIT collisions across runs
+// Bind to a free port chosen by the OS, returned in endpoint
 //
 
-inline pal::net::ip::port_type base_port ()
-{
-	std::random_device dev;
-	std::default_random_engine eng(dev());
-	std::uniform_int_distribution<uint16_t> dist(1024, 65535);
-	return pal::net::ip::port_type{dist(eng)};
-}
-
-template <typename Protocol>
-pal::net::ip::port_type next_port (const Protocol &)
-{
-	static auto port = base_port();
-	return port++;
-}
-
 template <typename Socket>
-bool bind_next_available_port (Socket &socket, typename Socket::endpoint_type &endpoint)
+bool bind_available_port (Socket &socket, typename Socket::endpoint_type &endpoint)
 {
-	for (auto tries = 65535 - 1024; tries; --tries)
+	endpoint.port(pal::net::ip::port_type::unspecified);
+	if (!socket.bind(endpoint))
 	{
-		endpoint.port(next_port(endpoint.protocol()));
-		if (socket.bind(endpoint))
-		{
-			return true;
-		}
+		return false;
 	}
-	return false;
+	endpoint = socket.local_endpoint().value();
+	return true;
 }
 
 //

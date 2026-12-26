@@ -45,7 +45,7 @@ TEMPLATE_TEST_CASE("net/ip/tcp", "[!nonportable]", tcp_v4, tcp_v6, tcp_v6_only)
 
 	auto acceptor = TestType::make_acceptor().value();
 	endpoint_t endpoint = TestType::loopback_endpoint();
-	REQUIRE(bind_next_available_port(acceptor, endpoint));
+	REQUIRE(bind_available_port(acceptor, endpoint));
 	REQUIRE_NOTHROW(acceptor.listen().value());
 
 	auto receiver = TestType::make_socket().value();
@@ -177,9 +177,10 @@ TEMPLATE_TEST_CASE("net/ip/tcp", "[!nonportable]", tcp_v4, tcp_v6, tcp_v6_only)
 	{
 		SECTION("success")
 		{
-			endpoint.port(next_port(TestType::protocol_v));
-			auto socket = pal::net::make_stream_socket(TestType::protocol_v, endpoint).value();
-			CHECK(socket.local_endpoint().value() == endpoint);
+			auto socket = pal::net::make_stream_socket(TestType::protocol_v, TestType::loopback_endpoint()).value();
+			auto local_endpoint = socket.local_endpoint().value();
+			CHECK(local_endpoint.address() == endpoint.address());
+			CHECK(local_endpoint.port() != pal::net::ip::port_type::unspecified);
 		}
 
 		SECTION("address in use")
