@@ -11,11 +11,8 @@ build all: action
 build bench: action
   name = bench
 
-build coverage-html: action
-  name = coverage-html
-
-build coverage-lcov: action
-  name = coverage-lcov
+build coverage: action
+  name = coverage
 
 build fuzz-check: action
   name = fuzz-check
@@ -57,6 +54,12 @@ build fuzz/pal/codec_base64: fuzz-action
 
 build fuzz/pal/codec_hex: fuzz-action
   fuzz_source = pal/codec_hex.fuzz.cpp
+
+build fuzz/pal/codec_percent: fuzz-action
+  fuzz_source = pal/codec_percent.fuzz.cpp
+
+build fuzz/pal/uri: fuzz-action
+  fuzz_source = pal/uri.fuzz.cpp
 
 build fuzz/pal/net/ip/address_v4: fuzz-action
   fuzz_source = pal/net/ip/address_v4.fuzz.cpp
