@@ -8,6 +8,7 @@
 #include <pal/async/task_pool.hpp>
 #include <pal/net/ip/udp.hpp>
 #include <pal/net/socket_option.hpp>
+#include <pal/result.hpp>
 #include <pal/version.hpp>
 
 #include <array>
@@ -374,27 +375,23 @@ protected:
 
 	static pal::async::event_loop make_event_loop (const pal::async::event_loop_config &config)
 	{
-		auto loop = pal::async::make_loop(config);
-		if (loop)
-		{
-			return std::move(*loop);
-		}
-		throw std::runtime_error(std::format("event_loop: {}", loop.error().message()));
+		return pal::async::make_loop(config) | pal::or_throw("event_loop");
 	}
 
 	static sync_socket make_socket (pal::net::ip::port_type port, size_t thread_index)
 	{
-		auto socket = pal::net::make_datagram_socket(protocol::v4).value();
-		socket.set_option(config::send_buffer_size).value();
-		socket.set_option(config::receive_buffer_size).value();
+		auto socket = pal::net::make_datagram_socket(protocol::v4) | pal::or_throw("socket");
+		socket.set_option(config::send_buffer_size) | pal::or_throw("send_buffer_size");
+		socket.set_option(config::receive_buffer_size) | pal::or_throw("receive_buffer_size");
 
 		auto r = socket.set_option(pal::net::receive_cpu{static_cast<uint16_t>(thread_index)});
-		if (!r && thread_index > 0)
+		if (thread_index > 0)
 		{
-			throw std::system_error(r.error(), "receive_cpu");
+			std::move(r) | pal::or_throw("receive_cpu");
 		}
 
-		socket.bind({pal::net::ip::address_v4::any, port}).value();
+		const endpoint_type endpoint{pal::net::ip::address_v4::any, port};
+		socket.bind(endpoint) | pal::or_throw("bind {}", endpoint);
 		return socket;
 	}
 
@@ -416,7 +413,9 @@ protected:
 				.len = sizeof(code) / sizeof(code[0]),
 				.filter = code,
 			};
-			socket.set_option(SOL_SOCKET, SO_ATTACH_REUSEPORT_CBPF, &prog, sizeof(prog)).value();
+			socket.set_option(SOL_SOCKET, SO_ATTACH_REUSEPORT_CBPF, &prog, sizeof(prog))
+				| pal::or_throw("SO_ATTACH_REUSEPORT_CBPF")
+			;
 		}
 		#else
 		{
@@ -467,8 +466,8 @@ private:
 	{
 		auto loop = make_event_loop(config_.loop);
 		{
-			auto client = loop.make_handle(std::move(client_socket_)).value();
-			auto peer = loop.make_handle(std::move(peer_socket_)).value();
+			auto client = loop.make_handle(std::move(client_socket_)) | pal::or_throw("client socket");
+			auto peer = loop.make_handle(std::move(peer_socket_)) | pal::or_throw("peer socket");
 
 			while (auto t = peer_tasks_.try_acquire())
 			{
@@ -481,11 +480,11 @@ private:
 
 			while (!stopped)
 			{
-				std::ignore = loop.run_for(config::stop_check_interval).value();
+				std::ignore = loop.run_for(config::stop_check_interval) | pal::or_throw("event_loop");
 			}
 		}
 
-		std::ignore = loop.settle().value();
+		std::ignore = loop.settle() | pal::or_throw("event_loop");
 	}
 
 	auto on_allocation_sent (async_socket &client) noexcept
@@ -647,7 +646,7 @@ private:
 	{
 		auto loop = make_event_loop(config_.loop);
 		{
-			auto client = loop.make_handle(std::move(client_socket_)).value();
+			auto client = loop.make_handle(std::move(client_socket_)) | pal::or_throw("client socket");
 
 			while (auto t = client_tasks_.try_acquire())
 			{
@@ -656,7 +655,7 @@ private:
 
 			while (!stopped)
 			{
-				std::ignore = loop.run_for(config::stop_check_interval).value();
+				std::ignore = loop.run_for(config::stop_check_interval) | pal::or_throw("event_loop");
 			}
 
 			for (auto &session: sessions_)
@@ -665,7 +664,7 @@ private:
 			}
 		}
 
-		std::ignore = loop.settle().value();
+		std::ignore = loop.settle() | pal::or_throw("event_loop");
 
 		sessions_.clear();
 	}

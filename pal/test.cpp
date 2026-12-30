@@ -7,9 +7,13 @@
 #include <pal/version.hpp>
 #include <pal/__diagnostic.hpp>
 #include <catch2/catch_session.hpp>
+#include <catch2/catch_translate_exception.hpp>
 #include <csetjmp>
 #include <cstdio>
 #include <exception>
+#include <expected>
+#include <format>
+#include <system_error>
 
 #if __pal_os_windows
 	#include <io.h>
@@ -70,6 +74,12 @@ void set_report_hook ()
 #endif
 
 } // namespace
+
+CATCH_TRANSLATE_EXCEPTION (const std::bad_expected_access<std::error_code> &e)
+{
+	const auto &error = e.error();
+	return std::format("{} ({}:{})", error.message(), error.category().name(), error.value());
+}
 
 int main (int argc, char *argv[])
 {

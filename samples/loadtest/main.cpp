@@ -6,6 +6,7 @@
 
 #include <pal/net/ip/udp.hpp>
 #include <pal/net/socket_option.hpp>
+#include <pal/result.hpp>
 
 #include <algorithm>
 #include <array>
@@ -69,7 +70,9 @@ struct config
 		{
 			if (option == "server")
 			{
-				server = pal::net::ip::make_address(argument).value();
+				server = pal::net::ip::make_address(argument)
+					| pal::or_throw("{}: '{}'", option, argument)
+				;
 			}
 			else if (option == "port")
 			{
@@ -159,11 +162,12 @@ public:
 	receiver (const ::config &config, statistics::receive_stats &stats)
 		: config_{config}
 		, stats_{stats}
-		, socket_{pal::net::make_datagram_socket(config.proto()).value()}
+		, socket_{pal::net::make_datagram_socket(config.proto()) | pal::or_throw("socket")}
 	{
-		socket_.set_option(config::receive_buffer_size).value();
-		socket_.connect({config.server, config.port}).value();
-		client_port_ = socket_.local_endpoint().value().port();
+		const endpoint_type server{config.server, config.port};
+		socket_.set_option(config::receive_buffer_size) | pal::or_throw("receive_buffer_size");
+		socket_.connect(server) | pal::or_throw("connect {}", server);
+		client_port_ = (socket_.local_endpoint() | pal::or_throw("local_endpoint")).port();
 	}
 
 	~receiver ()
@@ -176,7 +180,9 @@ public:
 
 	void setup (std::deque<stream> &streams, std::mt19937_64 &rng)
 	{
-		socket_.set_option(pal::net::receive_timeout{config::receive_poll_timeout}).value();
+		socket_.set_option(pal::net::receive_timeout{config::receive_poll_timeout})
+			| pal::or_throw("receive_timeout")
+		;
 
 		for (auto count = config_.streams; count > 0; --count)
 		{
@@ -219,8 +225,10 @@ private:
 		};
 		const endpoint_type relay{config_.server, config_.port};
 
-		auto socket = pal::net::make_datagram_socket(config_.proto()).value();
-		socket.set_option(pal::net::receive_timeout{config::handshake_timeout}).value();
+		auto socket = pal::net::make_datagram_socket(config_.proto()) | pal::or_throw("socket");
+		socket.set_option(pal::net::receive_timeout{config::handshake_timeout})
+			| pal::or_throw("receive_timeout")
+		;
 
 		for (auto attempt = config::handshake_attempts; attempt > 0; --attempt)
 		{
@@ -240,7 +248,7 @@ private:
 					{
 						break;
 					}
-					throw std::system_error(received.error());
+					throw std::system_error(received.error(), "allocate");
 				}
 
 				if (*received != sizeof(relay::allocation))
@@ -253,7 +261,8 @@ private:
 					continue;
 				}
 
-				socket.connect({config_.server, pal::net::ip::port_type{allocation.port}}).value();
+				const endpoint_type server{config_.server, pal::net::ip::port_type{allocation.port}};
+				socket.connect(server) | pal::or_throw("connect {}", server);
 				return socket;
 			}
 		}
@@ -274,7 +283,7 @@ private:
 				{
 					continue;
 				}
-				throw std::system_error(received.error());
+				throw std::system_error(received.error(), "receive");
 			}
 
 			if (*received < sizeof(relay::header))
