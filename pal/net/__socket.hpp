@@ -177,6 +177,9 @@ constexpr auto from_sys (std::underlying_type_t<handle_type> h) noexcept
 	return static_cast<handle_type>(h);
 }
 
+[[nodiscard]] handle_type open (int family, int type, int protocol) noexcept;
+[[nodiscard]] handle_type accept (handle_type listener, void *endpoint, size_t *endpoint_size) noexcept;
+
 constexpr int reuse_port =
 #ifdef SO_REUSEPORT_LB
 	SO_REUSEPORT_LB

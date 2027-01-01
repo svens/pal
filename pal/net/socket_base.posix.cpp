@@ -5,6 +5,7 @@
 #include <pal/net/socket_base.hpp>
 #include <fcntl.h>
 #include <sys/ioctl.h>
+#include <tuple>
 
 namespace pal::net
 {
@@ -21,8 +22,16 @@ const result<void> &init () noexcept
 namespace
 {
 
+#ifndef SO_INCOMING_CPU
+	constexpr int SO_INCOMING_CPU = -1;
+#endif
+
 #ifndef SO_NOSIGPIPE
 	constexpr int SO_NOSIGPIPE = -1;
+#endif
+
+#ifndef SOCK_CLOEXEC
+	constexpr int SOCK_CLOEXEC = 0;
 #endif
 
 __socket::handle_type init (__socket::handle_type h) noexcept
@@ -35,7 +44,49 @@ __socket::handle_type init (__socket::handle_type h) noexcept
 	return h;
 }
 
+void ensure_close_on_exec (int fd) noexcept
+{
+	if constexpr (os != os_type::linux)
+	{
+		if (fd != -1)
+		{
+			std::ignore = ::fcntl(fd, F_SETFD, FD_CLOEXEC);
+		}
+	}
+}
+
 } // namespace
+
+__socket::handle_type __socket::open (int family, int type, int protocol) noexcept
+{
+	const auto fd = ::socket(family, type | SOCK_CLOEXEC, protocol);
+	ensure_close_on_exec(fd);
+	return from_sys(fd);
+}
+
+__socket::handle_type __socket::accept (handle_type listener, void *endpoint, size_t *endpoint_size) noexcept
+{
+	::socklen_t size = (endpoint_size != nullptr) ? *endpoint_size : 0;
+
+	int fd = -1;
+	#if __pal_os_linux
+	{
+		fd = ::accept4(to_sys(listener), static_cast<::sockaddr *>(endpoint), &size, SOCK_CLOEXEC);
+	}
+	#else
+	{
+		fd = ::accept(to_sys(listener), static_cast<::sockaddr *>(endpoint), &size);
+		ensure_close_on_exec(fd);
+	}
+	#endif
+
+	if (fd != -1 && endpoint_size != nullptr)
+	{
+		*endpoint_size = size;
+	}
+
+	return from_sys(fd);
+}
 
 native_socket adopt (native_socket::handle_type handle, int family, int) noexcept
 {
@@ -44,7 +95,7 @@ native_socket adopt (native_socket::handle_type handle, int family, int) noexcep
 
 result<native_socket> open (int family, int type, int protocol) noexcept
 {
-	if (auto h = from_sys(::socket(family, type, protocol)); h != __socket::handle_type::invalid)
+	if (auto h = __socket::open(family, type, protocol); h != __socket::handle_type::invalid)
 	{
 		return native_socket{init(h), family};
 	}
@@ -115,14 +166,8 @@ constexpr bool is_connection_error (int error) noexcept
 
 result<native_socket> native_socket::accept (void *endpoint, size_t *endpoint_size) const noexcept
 {
-	socklen_t size = (endpoint_size != nullptr) ? *endpoint_size : 0;
-	auto h = from_sys(::accept(to_sys(handle_), static_cast<sockaddr *>(endpoint), &size));
-	if (h > handle_type::invalid)
+	if (auto h = __socket::accept(handle_, endpoint, endpoint_size); h != handle_type::invalid)
 	{
-		if (endpoint_size != nullptr)
-		{
-			*endpoint_size = size;
-		}
 		return native_socket{init(h), family_};
 	}
 	return __socket::sys_error();
@@ -247,9 +292,9 @@ result<void> set_native_non_blocking (__socket::handle_type handle, int mode) no
 	return __socket::sys_error();
 }
 
-result<void> get_receive_cpu ([[maybe_unused]] __socket::handle_type handle, uint16_t &cpu) noexcept
+result<void> get_receive_cpu (__socket::handle_type handle, uint16_t &cpu) noexcept
 {
-	#ifdef SO_INCOMING_CPU
+	if constexpr (SO_INCOMING_CPU != -1)
 	{
 		int value = 0;
 		::socklen_t size = sizeof(value);
@@ -260,15 +305,13 @@ result<void> get_receive_cpu ([[maybe_unused]] __socket::handle_type handle, uin
 		cpu = static_cast<uint16_t>(value);
 		return {};
 	}
-	#else
+	else
 	{
-		std::ignore = cpu;
 		return __socket::sys_error(EOPNOTSUPP);
 	}
-	#endif
 }
 
-result<void> set_receive_cpu (__socket::handle_type handle, [[maybe_unused]] uint16_t cpu) noexcept
+result<void> set_receive_cpu (__socket::handle_type handle, uint16_t cpu) noexcept
 {
 	if constexpr (__socket::reuse_port == -1)
 	{
@@ -283,7 +326,7 @@ result<void> set_receive_cpu (__socket::handle_type handle, [[maybe_unused]] uin
 		}
 	}
 
-	#ifdef SO_INCOMING_CPU
+	if constexpr (SO_INCOMING_CPU != -1)
 	{
 		const int value = cpu;
 		if (::setsockopt(to_sys(handle), SOL_SOCKET, SO_INCOMING_CPU, &value, sizeof(value)) == -1)
@@ -291,7 +334,6 @@ result<void> set_receive_cpu (__socket::handle_type handle, [[maybe_unused]] uin
 			return __socket::sys_error();
 		}
 	}
-	#endif
 
 	return {};
 }

@@ -3,6 +3,7 @@
 #if __pal_net_winsock
 
 #include <pal/net/socket_base.hpp>
+#include <tuple>
 #include <ws2tcpip.h>
 
 namespace pal::net
@@ -123,6 +124,40 @@ __socket::handle_type init (__socket::handle_type h, int type) noexcept
 
 } // namespace
 
+__socket::handle_type __socket::open (int family, int type, int protocol) noexcept
+{
+	return from_sys(::WSASocketW(
+		family,
+		type,
+		protocol,
+		nullptr,
+		0,
+		WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT
+	));
+}
+
+__socket::handle_type __socket::accept (handle_type listener, void *endpoint, size_t *endpoint_size) noexcept
+{
+	int size = 0, *size_p = nullptr;
+	if (endpoint_size != nullptr)
+	{
+		size = static_cast<int>(*endpoint_size);
+		size_p = &size;
+	}
+
+	const auto h = ::accept(to_sys(listener), static_cast<::sockaddr *>(endpoint), size_p);
+	if (h != INVALID_SOCKET)
+	{
+		std::ignore = ::SetHandleInformation(reinterpret_cast<::HANDLE>(h), HANDLE_FLAG_INHERIT, 0);
+		if (endpoint_size != nullptr)
+		{
+			*endpoint_size = size;
+		}
+	}
+
+	return from_sys(h);
+}
+
 native_socket adopt (native_socket::handle_type handle, int family, int type) noexcept
 {
 	return native_socket{init(handle, type), family};
@@ -130,7 +165,7 @@ native_socket adopt (native_socket::handle_type handle, int family, int type) no
 
 result<native_socket> open (int family, int type, int protocol) noexcept
 {
-	if (auto h = from_sys(::socket(family, type, protocol)); h != __socket::handle_type::invalid)
+	if (auto h = __socket::open(family, type, protocol); h != __socket::handle_type::invalid)
 	{
 		return native_socket{init(h, type), family};
 	}
@@ -226,20 +261,8 @@ result<void> native_socket::listen (int backlog) const noexcept
 
 result<native_socket> native_socket::accept (void *endpoint, size_t *endpoint_size) const noexcept
 {
-	int size = 0, *size_p = nullptr;
-	if (endpoint_size != nullptr)
+	if (auto h = __socket::accept(handle_, endpoint, endpoint_size); h != handle_type::invalid)
 	{
-		size = static_cast<int>(*endpoint_size);
-		size_p = &size;
-	}
-
-	auto h = from_sys(::accept(to_sys(handle_), static_cast<sockaddr *>(endpoint), size_p));
-	if (h != handle_type::invalid)
-	{
-		if (endpoint_size != nullptr)
-		{
-			*endpoint_size = size;
-		}
 		return native_socket{init(h, SOCK_STREAM), family_};
 	}
 	return __socket::sys_error();

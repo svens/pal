@@ -70,14 +70,14 @@ struct event_loop_stats
 {
 	/// Offloaded operations (\ref thread_pool::post, or handle-based, e.g. start_resolve) started on this
 	/// loop and not yet completed back on it. A completing offload is excluded before its handler runs.
-	/// Before teardown, quiesce with \ref event_loop::settle.
+	/// Before teardown, finish all pending work with \ref event_loop::settle.
 	uint64_t offload_in_flight = 0;
 
 	/// Poller-plane I/O operations (handle-based, e.g. start_receive_from) started on this loop and not
 	/// yet dispatched: outstanding with the backend (parked awaiting readiness, or held by the kernel), or
 	/// awaiting dispatch from the ready queue. A completing op is excluded before its handler runs, so a handler
-	/// observing zero is the operation that drained the loop. Before teardown, quiesce like \ref offload_in_flight:
-	/// destroy the handles (cancelling their undispatched ops), then \ref event_loop::settle.
+	/// observing zero is the operation that drained the loop. Before teardown, destroy the handles (cancelling
+	/// their undispatched ops), then finish all pending work with \ref event_loop::settle.
 	uint64_t io_in_flight = 0;
 };
 
@@ -222,8 +222,8 @@ public:
 	result<size_t> run_for (clock::duration timeout) noexcept;
 
 	/// Like \ref run, except that armed timers neither count nor keep it running; one expiring while settling
-	/// is dispatched normally. The teardown quiesce step: destroy handles, settle(), destroy the loop, then
-	/// the thread pool. Blocks as long as the slowest in-flight operation.
+	/// is dispatched normally. Teardown order: destroy handles, settle(), destroy the loop, then the thread pool.
+	/// Blocks as long as the slowest in-flight operation.
 	result<size_t> settle () noexcept;
 
 	/// Run the completion \a handler for \a t on this loop's thread (thread-safe).

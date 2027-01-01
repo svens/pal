@@ -86,8 +86,8 @@ void submit (impl_type &pool, __event_loop::impl_type &origin, task_ptr &&t, Wor
 /// scheduling: give each op class its own pool.
 ///
 /// Destruction requires an empty queue (debug REQUIRE) and joins the workers, so it blocks on work still in
-/// flight. Per the teardown contract the application quiesces first: stops posting, runs its loops until
-/// every offloaded handler has completed, then destroys handles, loops and pools, in that order.
+/// flight. Per the teardown contract the application first stops posting, runs its loops until every offloaded
+/// handler has completed, then destroys handles, loops and pools, in that order.
 class thread_pool
 {
 public:

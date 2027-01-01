@@ -228,8 +228,8 @@ TEST_CASE("async/thread_pool destructor contract")
 {
 	if constexpr (pal::build == pal::build_type::debug)
 	{
-		// A pool destroyed with a queued task means the app did not quiesce -> REQUIRE crash. The single
-		// worker holds at most `first`; `second` stays queued behind it until `release`.
+		// A pool destroyed with a queued task means the app did not finish its pending work -> REQUIRE crash.
+		// The single worker holds at most `first`; `second` stays queued behind it until `release`.
 		static task first, second;
 		static std::atomic<bool> release = false;
 

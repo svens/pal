@@ -916,6 +916,24 @@ TEMPLATE_TEST_CASE("async/datagram_socket", "", udp_v4, udp_v6)
 		CHECK(loop->stats().io_in_flight == 0);
 	}
 
+	#if __pal_net_posix
+	{
+		SECTION("destruction: duplicated native handle leaves no registration")
+		{
+			const auto duplicate = duplicate_native_handle(*socket);
+			REQUIRE(duplicate);
+
+			std::optional<async_socket> doomed{std::move(*socket)};
+			doomed.reset();
+
+			REQUIRE(peer->send_to(*socket_endpoint, payload));
+			auto n = loop->run_once();
+			REQUIRE(n);
+			CHECK(*n == 0);
+		}
+	}
+	#endif
+
 	SECTION("pool-managed task round trip")
 	{
 		task_pool<2> pool;
