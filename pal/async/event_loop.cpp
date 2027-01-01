@@ -295,7 +295,7 @@ void socket_state_deleter::operator() (socket_state *s) const noexcept
 	#endif
 
 	auto &loop = *s->loop;
-	loop.quiesce(*s);
+	loop.unregister_socket(*s);
 
 	loop.ready_.splice(std::move(s->receive.pending));
 	loop.ready_.splice(std::move(s->send.pending));

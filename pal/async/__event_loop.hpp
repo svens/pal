@@ -7,6 +7,7 @@
 
 #include <pal/async/event_loop.hpp>
 #include <pal/intrusive_queue.hpp>
+#include <pal/net/__socket.hpp>
 #include <pal/version.hpp>
 #include <array>
 #include <atomic>
@@ -221,9 +222,9 @@ struct impl_type
 	void post (task &t) const noexcept;
 
 	[[nodiscard]] std::error_code register_socket (socket_state &s) const noexcept;
+	void unregister_socket (socket_state &s) noexcept;
 	void connect (socket_state &s, task &t) noexcept;
 	void drain (socket_state &s, socket_state::direction &d) noexcept;
-	void quiesce (socket_state &s) noexcept;
 };
 
 result<impl_ptr> make_backend (const event_loop_config &config) noexcept;
@@ -233,10 +234,6 @@ result<impl_ptr> make_backend (const event_loop_config &config) noexcept;
 inline void impl_type::post (task &t) const noexcept
 {
 	wake.post(t);
-}
-
-inline void impl_type::quiesce (socket_state &) noexcept
-{
 }
 
 inline void impl_type::connect (socket_state &s, task &t) noexcept
@@ -428,17 +425,17 @@ inline void drain_connecting (impl_type &loop, socket_state &s, socket_state::di
 
 inline void drain_accept (impl_type &loop, socket_state &s, socket_state::direction &d) noexcept
 {
-	const auto fd = static_cast<int>(s.handle);
+	const auto listener = net::__socket::from_sys(static_cast<int>(s.handle));
 	for (size_t i = 0; i < loop.config_.drain_batch && d.actionable(); ++i)
 	{
 		auto &t = *d.pending.head();
 		auto &op = io(t);
 
-		::socklen_t size = io_state::endpoint_capacity;
+		auto size = io_state::endpoint_capacity;
 		int r = 0;
 		do
 		{
-			r = ::accept(fd, reinterpret_cast<::sockaddr *>(op.endpoint.data()), &size);
+			r = net::__socket::to_sys(net::__socket::accept(listener, op.endpoint.data(), &size));
 		} while (r < 0 && errno == EINTR);
 
 		if (r < 0)

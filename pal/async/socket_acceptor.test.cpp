@@ -1,5 +1,6 @@
 #include <pal/async/socket_acceptor.hpp>
 #include <pal/async/task_pool.hpp>
+#include <pal/net/__socket.hpp>
 #include <pal/net/socket_option.hpp>
 #include <pal/net/test.hpp>
 #include <pal/test.hpp>
@@ -138,6 +139,7 @@ TEMPLATE_TEST_CASE("async/socket_acceptor", "", tcp_v4, tcp_v6)
 
 		auto client = connect_to<TestType>(*endpoint);
 		run_until(*loop, [&] { return accepted.has_value(); });
+		CHECK_FALSE(is_inheritable(accepted->socket));
 		check_accepted(*accepted, client, payload);
 	}
 
@@ -359,6 +361,24 @@ TEMPLATE_TEST_CASE("async/socket_acceptor", "", tcp_v4, tcp_v6)
 			CHECK(n.error() == std::errc::connection_reset);
 		}
 	}
+
+	#if __pal_net_posix
+	{
+		SECTION("destruction: duplicated native handle leaves no registration")
+		{
+			const auto duplicate = duplicate_native_handle(*acceptor);
+			REQUIRE(duplicate);
+
+			std::optional<async_acceptor> doomed{std::move(*acceptor)};
+			doomed.reset();
+
+			auto client = connect_to<TestType>(*endpoint);
+			auto n = loop->run_once();
+			REQUIRE(n);
+			CHECK(*n == 0);
+		}
+	}
+	#endif
 
 	SECTION("pool-managed task round trip")
 	{

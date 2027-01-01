@@ -1,5 +1,6 @@
 #include <pal/async/stream_socket.hpp>
 #include <pal/async/task_pool.hpp>
+#include <pal/net/__socket.hpp>
 #include <pal/net/socket_option.hpp>
 #include <pal/net/test.hpp>
 #include <pal/test.hpp>
@@ -18,7 +19,6 @@
 #include <vector>
 
 #if __pal_os_linux
-	#include <pal/net/__socket.hpp>
 	#include <sys/mman.h>
 #endif
 
@@ -992,6 +992,24 @@ TEMPLATE_TEST_CASE("async/stream_socket", "", tcp_v4, tcp_v6)
 		CHECK(ec == std::errc::operation_canceled);
 		CHECK(loop->stats().io_in_flight == 0);
 	}
+
+	#if __pal_net_posix
+	{
+		SECTION("destruction: duplicated native handle leaves no registration")
+		{
+			const auto duplicate = duplicate_native_handle(*socket);
+			REQUIRE(duplicate);
+
+			std::optional<async_socket> doomed{std::move(*socket)};
+			doomed.reset();
+
+			REQUIRE(peer.send(payload));
+			auto n = loop->run_once();
+			REQUIRE(n);
+			CHECK(*n == 0);
+		}
+	}
+	#endif
 
 	SECTION("pool-managed task round trip")
 	{

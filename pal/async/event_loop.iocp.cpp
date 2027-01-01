@@ -386,7 +386,7 @@ void arm_accept (impl_type &loop, task &t, socket_state &state) noexcept
 	n.self = &t;
 	n.buffer.buf = reinterpret_cast<::CHAR *>(t.span().data());
 
-	const auto accepted = ::socket(state.family, SOCK_STREAM, IPPROTO_TCP);
+	const auto accepted = net::__socket::to_sys(net::__socket::open(state.family, SOCK_STREAM, IPPROTO_TCP));
 	if (accepted == INVALID_SOCKET)
 	{
 		op.native_error = ::WSAGetLastError();
@@ -485,7 +485,7 @@ void impl_type::drain (socket_state &s, socket_state::direction &d) noexcept
 
 // Drains synchronously so every op of a destroyed socket is queued before the destructor returns, which a
 // readiness backend gets for free by unqueueing them.
-void impl_type::quiesce (socket_state &s) noexcept
+void impl_type::unregister_socket (socket_state &s) noexcept
 {
 	if (s.armed == 0)
 	{

@@ -74,6 +74,10 @@ std::error_code impl_type::register_socket (socket_state &s) const noexcept
 	return {};
 }
 
+void impl_type::unregister_socket (socket_state &) noexcept
+{
+}
+
 namespace
 {
 

@@ -6,6 +6,7 @@
  */
 
 #include <pal/buffer.hpp>
+#include <pal/net/__socket.hpp>
 #include <pal/net/socket_option.hpp>
 #include <pal/net/ip/address_v4.hpp>
 #include <pal/net/ip/address_v6.hpp>
@@ -13,6 +14,14 @@
 #include <pal/net/ip/tcp.hpp>
 #include <pal/net/ip/udp.hpp>
 #include <limits>
+#include <tuple>
+
+#if __pal_net_posix
+	#include <fcntl.h>
+	#include <unistd.h>
+#else
+	#include <windows.h>
+#endif
 
 namespace pal_test
 {
@@ -258,5 +267,52 @@ void close_native_handle (const Socket &socket) noexcept
 {
 	pal::net::native_socket::close(socket.native_socket().handle());
 }
+
+template <typename Socket>
+bool is_inheritable (const Socket &socket) noexcept
+{
+	const auto handle = pal::net::__socket::to_sys(socket.native_socket().handle());
+	#if __pal_net_posix
+	{
+		return ::fcntl(handle, F_GETFD) == 0;
+	}
+	#else
+	{
+		::DWORD flags = HANDLE_FLAG_INHERIT;
+		std::ignore = ::GetHandleInformation(reinterpret_cast<::HANDLE>(handle), &flags);
+		return (flags & HANDLE_FLAG_INHERIT) != 0;
+	}
+	#endif
+}
+
+template <typename Socket>
+bool make_inheritable (const Socket &socket) noexcept
+{
+	const auto handle = pal::net::__socket::to_sys(socket.native_socket().handle());
+	#if __pal_net_posix
+	{
+		return ::fcntl(handle, F_SETFD, 0) == 0;
+	}
+	#else
+	{
+		return ::SetHandleInformation(
+			reinterpret_cast<::HANDLE>(handle),
+			HANDLE_FLAG_INHERIT,
+			HANDLE_FLAG_INHERIT
+		) != 0;
+	}
+	#endif
+}
+
+#if __pal_net_posix
+
+template <typename Socket>
+pal::net::native_socket duplicate_native_handle (const Socket &socket) noexcept
+{
+	const auto &native = socket.native_socket();
+	return {pal::net::__socket::from_sys(::dup(pal::net::__socket::to_sys(native.handle()))), native.family()};
+}
+
+#endif
 
 } // namespace pal_test

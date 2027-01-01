@@ -19,6 +19,8 @@ const result<void> &init () noexcept;
 
 /// Owning native socket handle. Closes the OS socket on destruction.
 ///
+/// Sockets opened or accepted by the library have close-on-exec set (POSIX) or a non-inheritable handle (Windows).
+///
 /// \note Do not instantiate this class directly, fetch native socket only
 /// if library does not provide typesafe wrapper for native OS socket API.
 class native_socket
@@ -107,7 +109,7 @@ private:
 [[nodiscard]] result<native_socket> open (int family, int type, int protocol) noexcept;
 
 /// Take ownership of an existing OS \a handle of socket \a type, applying the same per-socket setup as
-/// \ref open
+/// \ref open, except that the handle's inheritance flag stays as the caller set it
 [[nodiscard]] native_socket adopt (native_socket::handle_type handle, int family, int type) noexcept;
 
 namespace __socket

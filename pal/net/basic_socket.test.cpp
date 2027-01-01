@@ -42,6 +42,11 @@ TEMPLATE_TEST_CASE("net/basic_socket", "[!nonportable]", udp_v4, tcp_v4, udp_v6,
 		CHECK(native.handle() == orig_handle);
 	}
 
+	SECTION("not inheritable")
+	{
+		CHECK_FALSE(is_inheritable(s));
+	}
+
 	SECTION("bind")
 	{
 		endpoint_t endpoint = TestType::loopback_endpoint();

@@ -11,6 +11,7 @@
 #include <span>
 #include <sys/epoll.h>
 #include <sys/socket.h>
+#include <tuple>
 #include <utility>
 
 namespace pal::async::__event_loop
@@ -66,6 +67,12 @@ std::error_code impl_type::register_socket (socket_state &s) const noexcept
 		return pal::this_thread::last_system_error();
 	}
 	return {};
+}
+
+// NOLINTNEXTLINE(readability-make-member-function-const)
+void impl_type::unregister_socket (socket_state &s) noexcept
+{
+	std::ignore = ::epoll_ctl(epoll, EPOLL_CTL_DEL, static_cast<int>(s.handle), nullptr);
 }
 
 namespace

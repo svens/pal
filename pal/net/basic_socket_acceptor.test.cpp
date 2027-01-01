@@ -42,6 +42,11 @@ TEMPLATE_TEST_CASE("net/basic_socket_acceptor", "[!nonportable]", tcp_v4, tcp_v6
 		CHECK(native.handle() == orig_handle);
 	}
 
+	SECTION("not inheritable")
+	{
+		CHECK_FALSE(is_inheritable(a));
+	}
+
 	SECTION("bind")
 	{
 		endpoint_t endpoint = TestType::loopback_endpoint();
@@ -105,6 +110,7 @@ TEMPLATE_TEST_CASE("net/basic_socket_acceptor", "[!nonportable]", tcp_v4, tcp_v6
 
 			auto s2 = a.accept().value();
 			CHECK(s2.local_endpoint().value() == endpoint);
+			CHECK_FALSE(is_inheritable(s2));
 		}
 
 		SECTION("no connect")
@@ -269,6 +275,23 @@ TEMPLATE_TEST_CASE("net/basic_socket_acceptor", "[!nonportable]", tcp_v4, tcp_v6
 		auto a1 = pal::net::make_socket_acceptor(TestType::protocol_v, handle).value();
 		CHECK(a1.native_socket().handle() == handle);
 		CHECK(a1.protocol() == TestType::protocol_v);
+	}
+
+	SECTION("make_socket_acceptor with inheritable handle")
+	{
+		REQUIRE(make_inheritable(a));
+		auto a1 = pal::net::make_socket_acceptor(TestType::protocol_v, a.release().release()).value();
+		CHECK(is_inheritable(a1));
+
+		endpoint_t endpoint = TestType::loopback_endpoint();
+		REQUIRE(bind_available_port(a1, endpoint));
+		REQUIRE_NOTHROW(a1.listen().value());
+
+		auto s = TestType::make_socket().value();
+		REQUIRE_NOTHROW(s.connect(endpoint).value());
+
+		auto s1 = a1.accept().value();
+		CHECK_FALSE(is_inheritable(s1));
 	}
 }
 
